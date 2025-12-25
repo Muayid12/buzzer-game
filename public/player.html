@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Buzzer Player</title>
+<script src="/socket.io/socket.io.js"></script>
+<style>
+body { 
+    font-family: Arial; 
+    text-align: center; 
+    margin: 0;
+    padding: 20px;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+}
+.container {
+    background: white;
+    padding: 40px;
+    border-radius: 20px;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+    max-width: 500px;
+    width: 90%;
+}
+h1 { 
+    color: #333;
+    margin-top: 0;
+}
+button { 
+    font-size: 20px; 
+    padding: 15px 30px; 
+    margin: 10px; 
+    border-radius: 10px; 
+    cursor: pointer; 
+    border: none;
+    background: #4CAF50;
+    color: white;
+    transition: all 0.3s;
+}
+button:hover:not(:disabled) { 
+    transform: scale(1.05);
+    box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+}
+button:disabled { 
+    background: #ccc; 
+    cursor: not-allowed;
+    transform: none;
+}
+input { 
+    font-size: 18px; 
+    padding: 12px; 
+    margin: 10px 0; 
+    border: 2px solid #ddd;
+    border-radius: 8px;
+    width: 100%;
+    box-sizing: border-box;
+}
+input:focus {
+    outline: none;
+    border-color: #667eea;
+}
+#status { 
+    font-size: 22px; 
+    margin: 30px 0;
+    padding: 20px;
+    background: #f5f5f5;
+    border-radius: 10px;
+    min-height: 60px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+#buzzBtn {
+    font-size: 48px;
+    padding: 40px 60px;
+    background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+    border-radius: 20px;
+    font-weight: bold;
+    margin-top: 20px;
+}
+#buzzBtn:not(:disabled):hover {
+    background: linear-gradient(135deg, #f5576c 0%, #f093fb 100%);
+}
+#buzzBtn:disabled {
+    background: #ddd;
+}
+.join-form {
+    text-align: left;
+}
+.join-form label {
+    display: block;
+    margin: 15px 0 5px 0;
+    font-weight: bold;
+    color: #555;
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+    <h1>🔔 Buzzer Game</h1>
+
+    <div id="joinSection">
+        <div class="join-form">
+            <label>Your Name:</label>
+            <input type="text" id="playerName" placeholder="Enter your name">
+            
+            <label>Room Code:</label>
+            <input type="text" id="roomCode" placeholder="Enter room code" style="text-transform: uppercase;">
+        </div>
+        <button id="joinBtn">Join Room</button>
+    </div>
+
+    <div id="gameSection" style="display: none;">
+        <div id="status">Waiting to be assigned to a group...</div>
+        <button id="buzzBtn" disabled>🔔 BUZZ</button>
+    </div>
+</div>
+
+<script>
+const socket = io();
+let joined = false;
+let myName = '';
+let myGroup = null;
+
+document.getElementById('joinBtn').addEventListener('click', () => {
+    const playerName = document.getElementById('playerName').value.trim();
+    const roomCode = document.getElementById('roomCode').value.trim().toUpperCase();
+    
+    if (!playerName) {
+        alert('Please enter your name');
+        return;
+    }
+    
+    if (!roomCode) {
+        alert('Please enter a room code');
+        return;
+    }
+    
+    myName = playerName;
+    socket.emit('joinRoom', { roomCode, playerName });
+});
+
+socket.on('joined', (playerName) => {
+    joined = true;
+    document.getElementById('joinSection').style.display = 'none';
+    document.getElementById('gameSection').style.display = 'block';
+    document.getElementById('status').innerHTML = `Waiting for host to assign you to a group...`;
+});
+
+socket.on('assignedToGroup', (groupNumber) => {
+    myGroup = groupNumber;
+    if (groupNumber === null) {
+        // Player was removed from group
+        document.getElementById('status').innerHTML = `Waiting for host to assign you to a group...`;
+        document.getElementById('buzzBtn').disabled = true;
+    } else {
+        // Player was assigned to a group
+        document.getElementById('status').innerHTML = `Be ready to buzz!`;
+        document.getElementById('buzzBtn').disabled = false;
+    }
+});
+
+socket.on('errorMsg', (msg) => alert(msg));
+
+document.getElementById('buzzBtn').addEventListener('click', () => {
+    if (joined && myGroup !== null) {
+        socket.emit('buzz');
+        document.getElementById('status').innerHTML = `⏳ You buzzed! Waiting for result...`;
+    }
+});
+
+socket.on('firstBuzz', (buzzer) => {
+    // Disable buzz button for everyone once someone buzzes
+    document.getElementById('buzzBtn').disabled = true;
+    
+    if (buzzer.playerName === myName) {
+        document.getElementById('status').innerHTML = `🏆 <strong>YOU BUZZED FIRST!</strong>`;
+    } else {
+        document.getElementById('status').innerHTML = `❌ Too late! &nbsp;${buzzer.playerName}&nbsp; from &nbsp;${buzzer.groupName}&nbsp; was first.`;
+    }
+});
+
+socket.on('resetBuzz', () => {
+    if (myGroup !== null) {
+        document.getElementById('status').innerHTML = `Be ready for next question!`;
+        document.getElementById('buzzBtn').disabled = false;
+    }
+});
+
+// Auto-uppercase room code
+document.getElementById('roomCode').addEventListener('input', (e) => {
+    e.target.value = e.target.value.toUpperCase();
+});
+</script>
+</body>
+</html>
